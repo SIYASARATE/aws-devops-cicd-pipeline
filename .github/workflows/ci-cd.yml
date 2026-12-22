@@ -1,0 +1,57 @@
+name: CI-CD Deployment Pipeline
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Verify Required Files
+        run: |
+          test -s index.html
+          test -s app.py
+          test -s README.md
+          test -s LEARNING_NOTES.md
+
+      - name: Run Python Syntax Check (CI Test)
+        run: python3 -m py_compile app.py
+
+      - name: Validate HTML Content (CI Check)
+        run: |
+          grep -qi "<!DOCTYPE html>" index.html
+          grep -qi "<title>" index.html
+          echo "HTML validation passed!"
+
+      - name: Package Deployment Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: static-site-build
+          path: index.html
+
+  deploy:
+    needs: build-and-test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Build Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: static-site-build
+
+      - name: Run Deployment Check & Summary
+        run: |
+          ls -lh index.html
+          {
+            echo "## Deployment Stage Succeeded"
+            echo "- Commit: $GITHUB_SHA"
+            echo "- Branch: $GITHUB_REF_NAME"
+            echo "- Artifact verified: index.html"
+          } >> "$GITHUB_STEP_SUMMARY"
